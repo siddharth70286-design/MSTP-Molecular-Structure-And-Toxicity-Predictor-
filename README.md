@@ -397,7 +397,7 @@ Large model and dataset artifacts are managed using **Git LFS** where applicable
 ### 1. Clone
 
 ```bash
-git clone https://github.com/siddharth70286_design/YOUR_REPOSITORY.git
+git clone https://github.com/siddharth70286_design/MSTP-Molscular-Strycture-And-Toxicuty-Predictir.git
 cd Molecular-Structure-Toxicity-Predictor
 ```
 
