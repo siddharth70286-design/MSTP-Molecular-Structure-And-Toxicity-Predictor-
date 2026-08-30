@@ -1,7 +1,3 @@
-Here is a restructured README that reflects the actual state of the project: rigorous, honest, and suitable for a research portfolio. It leads with the validated result, clearly separates main findings from exploratory benchmarks, and states limitations without fluff.
-
----
-
 # Molecular Structure & Toxicity Predictor (MSTP V3)
 
 A cheminformatics research platform for molecular analysis, visualization, and comparative evaluation of graph neural network (GNN) models for toxicity prediction.
@@ -171,4 +167,3 @@ MSTP V3 is provided for research and educational purposes only. No guarantee is 
 
 ---
 
-This README accurately reflects the current state of the project, highlights the main scientifically validated result, and clearly separates exploratory benchmarks. It avoids overselling and provides the necessary caveats for responsible use.
