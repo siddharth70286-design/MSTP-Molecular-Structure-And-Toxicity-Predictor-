@@ -86,7 +86,7 @@ To provide context, we also evaluated standard GNN architectures (GCN, GIN, Grap
 
 ### Clone repository
 ```bash
-git clone https://github.com/<your-username>/Molecular-Structure-Toxicity-Predictor.git
+git clone https://github.com/<siddharth70286-design>/Molecular-Structure-Toxicity-Predictor.git
 cd Molecular-Structure-Toxicity-Predictor
 ```
 
@@ -133,8 +133,6 @@ Molecular-Structure-Toxicity-Predictor/
 ├── v3_config.json            # Configuration
 └── v3_nr_ar_graph_dataset.pt # Curated NR-AR dataset
 ```
-
-Large files use Git LFS where applicable.
 
 ---
 
