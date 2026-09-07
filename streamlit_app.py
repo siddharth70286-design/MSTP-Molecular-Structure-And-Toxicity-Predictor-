@@ -1,3 +1,8 @@
+# ==========================================================
+# MOLECULAR STRUCTURE & TOXICITY PREDICTOR V3
+# STREAMLIT FRONTEND
+# ==========================================================
+
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -12,14 +17,34 @@ from rdkit.Chem import AllChem, Draw, Descriptors
 import py3Dmol
 import requests
 
-from torch_geometric.data import Data
+# ----------------------------------------------------------
+# Legacy model architectures
+# ----------------------------------------------------------
 
 from gnn_models import (
     GCN,
     GIN,
     GraphSAGE,
-    GAT
+    GAT,
 )
+
+# ----------------------------------------------------------
+# New unified prediction backend
+# ----------------------------------------------------------
+
+from predict import (
+    predict_v3_classification,
+    predict_all_v3,
+    v3_model_status,
+    v3_toxicity_label,
+    v3_confidence,
+    get_v3_threshold,
+)
+
+
+# ==========================================================
+# PAGE CONFIG
+# ==========================================================
 
 st.set_page_config(
     page_title="Molecular Structure & Toxicity Predictor V3",
@@ -27,128 +52,220 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("🧪 Molecular Structure & Toxicity Predictor V3")
+
+# ==========================================================
+# TITLE
+# ==========================================================
+
+st.title(
+    "🧪 Molecular Structure & Toxicity Predictor V3"
+)
 
 st.markdown(
-"""
-Random Forest + Graph Neural Networks
-Supported Models
-• Random Forest
-• GCN
-• GIN
-• GraphSAGE
-• GAT
-"""
+    """
+    **Random Forest + Graph Neural Networks**
+    **Supported Models**
+    • Random Forest — 200 trees  
+    • Existing GCN  
+    • Existing GIN  
+    • Existing GraphSAGE  
+    • Existing GAT  
+    • V3 GINE — bond-aware  
+    • V3 GAT  
+    • V3 GraphSAGE  
+    """
 )
+
+
+# ==========================================================
+# DEVICE
+# ==========================================================
 
 device = torch.device("cpu")
 
 
 # ==========================================================
-# Load Random Forest
+# MODEL PATHS
+# ==========================================================
+
+RF_PATH = "tox_model_200trees.pkl"
+
+EXISTING_GCN_PATH = "gcn_tox21_nr_ar.pth"
+EXISTING_GIN_PATH = "GIN_Tox21_NR-AR.pth"
+EXISTING_SAGE_PATH = "GraphSAGE_Tox21_NR-AR.pth"
+EXISTING_GAT_PATH = "GAT_Tox21_NR-AR.pth"
+
+
+# ==========================================================
+# LOAD RANDOM FOREST
 # ==========================================================
 
 @st.cache_resource
 def load_rf():
 
-    return joblib.load("tox_model.pkl")
+    try:
+
+        return joblib.load(
+            RF_PATH
+        )
+
+    except Exception:
+
+        return None
 
 
 rf_model = load_rf()
 
 
 # ==========================================================
-# Load GNN Models
+# LOAD EXISTING GNN MODELS
+# ==========================================================
+#
+# IMPORTANT:
+# This section remains unchanged in principle.
+#
+# These models represent the existing 37-model system.
+# Their 5-feature graph representation is preserved.
+#
 # ==========================================================
 
 @st.cache_resource
-def load_models():
+def load_existing_models():
 
     models = {}
+
+    # ------------------------------------------------------
+    # GCN
+    # ------------------------------------------------------
 
     try:
 
         model = GCN()
-        model.load_state_dict(
-            torch.load(
-                "gcn_tox21_nr_ar.pth",
-                map_location=device
-            )
+
+        checkpoint = torch.load(
+            EXISTING_GCN_PATH,
+            map_location=device
         )
+
+        model.load_state_dict(
+            checkpoint
+        )
+
+        model.to(device)
         model.eval()
 
         models["GCN"] = model
 
-    except:
+    except Exception:
 
         pass
 
+
+    # ------------------------------------------------------
+    # GIN
+    # ------------------------------------------------------
 
     try:
 
         model = GIN()
-        model.load_state_dict(
-            torch.load(
-                "GIN_Tox21_NR-AR.pth",
-                map_location=device
-            )
+
+        checkpoint = torch.load(
+            EXISTING_GIN_PATH,
+            map_location=device
         )
+
+        model.load_state_dict(
+            checkpoint
+        )
+
+        model.to(device)
         model.eval()
 
         models["GIN"] = model
 
-    except:
+    except Exception:
 
         pass
 
+
+    # ------------------------------------------------------
+    # GraphSAGE
+    # ------------------------------------------------------
 
     try:
 
         model = GraphSAGE()
-        model.load_state_dict(
-            torch.load(
-                "GraphSAGE_Tox21_NR-AR.pth",
-                map_location=device
-            )
+
+        checkpoint = torch.load(
+            EXISTING_SAGE_PATH,
+            map_location=device
         )
+
+        model.load_state_dict(
+            checkpoint
+        )
+
+        model.to(device)
         model.eval()
 
         models["GraphSAGE"] = model
 
-    except:
+    except Exception:
 
         pass
 
+
+    # ------------------------------------------------------
+    # GAT
+    # ------------------------------------------------------
 
     try:
 
         model = GAT()
-        model.load_state_dict(
-            torch.load(
-                "GAT_Tox21_NR-AR.pth",
-                map_location=device
-            )
+
+        checkpoint = torch.load(
+            EXISTING_GAT_PATH,
+            map_location=device
         )
+
+        model.load_state_dict(
+            checkpoint
+        )
+
+        model.to(device)
         model.eval()
 
         models["GAT"] = model
 
-    except:
+    except Exception:
 
         pass
+
 
     return models
 
 
-gnn_models = load_models()
+existing_gnn_models = load_existing_models()
+
 
 # ==========================================================
-# Convert SMILES to Graph
+# EXISTING GRAPH CONSTRUCTION
+# ==========================================================
+#
+# DO NOT CHANGE THIS.
+#
+# Legacy models use:
+#
+# 5 node features
+# No edge attributes
+#
 # ==========================================================
 
 def mol_to_graph(smiles):
 
-    mol = Chem.MolFromSmiles(smiles)
+    mol = Chem.MolFromSmiles(
+        smiles
+    )
 
     if mol is None:
         return None
@@ -165,6 +282,11 @@ def mol_to_graph(smiles):
             int(atom.GetIsAromatic())
         ])
 
+    x = torch.tensor(
+        x,
+        dtype=torch.float
+    )
+
     edge_index = []
 
     for bond in mol.GetBonds():
@@ -172,14 +294,20 @@ def mol_to_graph(smiles):
         i = bond.GetBeginAtomIdx()
         j = bond.GetEndAtomIdx()
 
-        edge_index.append([i, j])
-        edge_index.append([j, i])
+        edge_index.append(
+            [i, j]
+        )
 
-    x = torch.tensor(x, dtype=torch.float)
+        edge_index.append(
+            [j, i]
+        )
 
     if len(edge_index) == 0:
 
-        edge_index = torch.empty((2,0), dtype=torch.long)
+        edge_index = torch.empty(
+            (2, 0),
+            dtype=torch.long
+        )
 
     else:
 
@@ -187,6 +315,8 @@ def mol_to_graph(smiles):
             edge_index,
             dtype=torch.long
         ).t().contiguous()
+
+    from torch_geometric.data import Data
 
     data = Data(
         x=x,
@@ -202,18 +332,24 @@ def mol_to_graph(smiles):
 
 
 # ==========================================================
-# Predict with one GNN
+# EXISTING GNN PREDICTION
 # ==========================================================
 
-def predict_gnn(model, smiles):
+def predict_existing_gnn(
+    model,
+    smiles
+):
 
-    graph = mol_to_graph(smiles)
+    graph = mol_to_graph(
+        smiles
+    )
 
     if graph is None:
-
         return None
 
-    graph = graph.to(device)
+    graph = graph.to(
+        device
+    )
 
     with torch.no_grad():
 
@@ -223,28 +359,35 @@ def predict_gnn(model, smiles):
             graph.batch
         )
 
-        probability = torch.sigmoid(output).item()
+        probability = torch.sigmoid(
+            output
+        ).reshape(-1)[0].item()
 
     return probability
 
 
 # ==========================================================
-# Predict with all available GNNs
+# PREDICT WITH ALL EXISTING GNNs
 # ==========================================================
 
-def predict_all_models(smiles):
+def predict_existing_models(
+    smiles
+):
 
     results = {}
 
-    for name, model in gnn_models.items():
+    for name, model in existing_gnn_models.items():
 
         try:
 
-            prob = predict_gnn(model, smiles)
+            probability = predict_existing_gnn(
+                model,
+                smiles
+            )
 
-            if prob is not None:
+            if probability is not None:
 
-                results[name] = prob
+                results[name] = probability
 
         except Exception:
 
@@ -252,13 +395,18 @@ def predict_all_models(smiles):
 
     return results
 
+
 # ==========================================================
-# Random Forest Prediction
+# RANDOM FOREST FEATURES
 # ==========================================================
 
-def get_rf_features(smiles):
+def get_rf_features(
+    smiles
+):
 
-    mol = Chem.MolFromSmiles(smiles)
+    mol = Chem.MolFromSmiles(
+        smiles
+    )
 
     if mol is None:
         return None
@@ -269,30 +417,58 @@ def get_rf_features(smiles):
         nBits=2048
     )
 
-    arr = np.zeros((2048,), dtype=np.int8)
+    arr = np.zeros(
+        (2048,),
+        dtype=np.int8
+    )
 
-    Chem.DataStructs.ConvertToNumpyArray(fp, arr)
+    from rdkit import DataStructs
 
-    return arr.reshape(1, -1)
+    DataStructs.ConvertToNumpyArray(
+        fp,
+        arr
+    )
+
+    return arr.reshape(
+        1,
+        -1
+    )
 
 
-def predict_random_forest(smiles):
+# ==========================================================
+# RANDOM FOREST PREDICTION
+# ==========================================================
 
-    features = get_rf_features(smiles)
+def predict_random_forest(
+    smiles
+):
+
+    if rf_model is None:
+        return None
+
+    features = get_rf_features(
+        smiles
+    )
 
     if features is None:
         return None
 
-    probability = rf_model.predict_proba(features)[0][1]
+    probability = rf_model.predict_proba(
+        features
+    )[0][1]
 
-    return probability
+    return float(
+        probability
+    )
 
 
 # ==========================================================
-# Molecular Information
+# MOLECULAR INFORMATION
 # ==========================================================
 
-def molecular_information(mol):
+def molecular_information(
+    mol
+):
 
     info = {}
 
@@ -311,25 +487,36 @@ def molecular_information(mol):
         2
     )
 
-    info["H Bond Donors"] = Descriptors.NumHDonors(mol)
+    info["H Bond Donors"] = (
+        Descriptors.NumHDonors(mol)
+    )
 
-    info["H Bond Acceptors"] = Descriptors.NumHAcceptors(mol)
+    info["H Bond Acceptors"] = (
+        Descriptors.NumHAcceptors(mol)
+    )
 
-    info["Rotatable Bonds"] = Descriptors.NumRotatableBonds(mol)
+    info["Rotatable Bonds"] = (
+        Descriptors.NumRotatableBonds(mol)
+    )
 
     return info
 
 
 # ==========================================================
-# Convert Name to SMILES
+# NAME → SMILES
 # ==========================================================
-def name_to_smiles(name):
+
+def name_to_smiles(
+    name
+):
 
     try:
 
         url = (
             "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/"
-            + requests.utils.quote(name.strip())
+            + requests.utils.quote(
+                name.strip()
+            )
             + "/property/CanonicalSMILES/JSON"
         )
 
@@ -348,56 +535,94 @@ def name_to_smiles(name):
 
         data = response.json()
 
-        properties = data["PropertyTable"]["Properties"][0]
+        properties = (
+            data[
+                "PropertyTable"
+            ][
+                "Properties"
+            ][0]
+        )
 
         if "CanonicalSMILES" in properties:
-            return properties["CanonicalSMILES"]
 
-        return properties["ConnectivitySMILES"]
+            return properties[
+                "CanonicalSMILES"
+            ]
+
+        return properties.get(
+            "ConnectivitySMILES"
+        )
 
     except Exception as e:
 
-        st.error(e)
+        st.error(
+            e
+        )
 
         return None
+
+
 # ==========================================================
-# Generate 2D Image
+# GENERATE 2D IMAGE
 # ==========================================================
 
-def generate_2d_image(smiles):
+def generate_2d_image(
+    smiles
+):
 
-    mol = Chem.MolFromSmiles(smiles)
+    mol = Chem.MolFromSmiles(
+        smiles
+    )
 
     if mol is None:
         return None
 
     return Draw.MolToImage(
         mol,
-        size=(450,450)
+        size=(450, 450)
     )
 
 
 # ==========================================================
-# Generate 3D Viewer (WITHOUT STMOL)
+# GENERATE 3D VIEWER
 # ==========================================================
 
-def generate_3d_html(smiles):
+def generate_3d_html(
+    smiles
+):
 
-    mol = Chem.MolFromSmiles(smiles)
+    mol = Chem.MolFromSmiles(
+        smiles
+    )
 
     if mol is None:
         return None
 
-    mol = Chem.AddHs(mol)
+    mol = Chem.AddHs(
+        mol
+    )
 
-    AllChem.EmbedMolecule(
+    result = AllChem.EmbedMolecule(
         mol,
         AllChem.ETKDG()
     )
 
-    AllChem.MMFFOptimizeMolecule(mol)
+    if result != 0:
+        return None
 
-    block = Chem.MolToMolBlock(mol)
+    try:
+
+        AllChem.MMFFOptimizeMolecule(
+            mol
+        )
+
+    except Exception:
+
+        pass
+
+    block = Chem.MolToMolBlock(
+        mol
+    )
 
     viewer = py3Dmol.view(
         width=700,
@@ -415,7 +640,9 @@ def generate_3d_html(smiles):
         }
     )
 
-    viewer.setBackgroundColor("white")
+    viewer.setBackgroundColor(
+        "white"
+    )
 
     viewer.zoomTo()
 
@@ -423,10 +650,12 @@ def generate_3d_html(smiles):
 
 
 # ==========================================================
-# Prediction Label
+# STANDARD PREDICTION LABEL
 # ==========================================================
 
-def prediction_label(probability):
+def prediction_label(
+    probability
+):
 
     if probability >= 0.5:
         return "Potentially Toxic"
@@ -435,18 +664,51 @@ def prediction_label(probability):
 
 
 # ==========================================================
-# Confidence
+# STANDARD CONFIDENCE
 # ==========================================================
 
-def confidence(probability):
+def confidence(
+    probability
+):
 
     return round(
         max(
             probability,
-            1-probability
-        )*100,
+            1 - probability
+        ) * 100,
         2
     )
+
+
+# ==========================================================
+# V3 STATUS
+# ==========================================================
+
+@st.cache_data
+def get_v3_status():
+
+    try:
+
+        return v3_model_status()
+
+    except Exception:
+
+        return {
+            "V3 GINE": False,
+            "V3 GAT": False,
+            "V3 GraphSAGE": False,
+        }
+
+
+v3_status = get_v3_status()
+
+
+# ==========================================================
+# V3 THRESHOLD
+# ==========================================================
+
+V3_THRESHOLD = get_v3_threshold()
+
 
 # ==========================================================
 # USER INPUT
@@ -457,122 +719,428 @@ user_input = st.text_input(
     "Caffeine"
 )
 
+
 if user_input:
+
+    # ------------------------------------------------------
+    # Resolve input
+    # ------------------------------------------------------
 
     smiles = user_input
 
-    if Chem.MolFromSmiles(smiles) is None:
+    if Chem.MolFromSmiles(
+        smiles
+    ) is None:
 
-        smiles = name_to_smiles(user_input)
+        smiles = name_to_smiles(
+            user_input
+        )
 
     if smiles is None:
 
-        st.error("Compound not found.")
+        st.error(
+            "Compound not found."
+        )
 
         st.stop()
 
-    mol = Chem.MolFromSmiles(smiles)
+    mol = Chem.MolFromSmiles(
+        smiles
+    )
 
-    st.success(f"SMILES : {smiles}")
+    if mol is None:
 
-    col1, col2 = st.columns(2)
+        st.error(
+            "Invalid molecular structure."
+        )
+
+        st.stop()
+
+    st.success(
+        f"SMILES : {smiles}"
+    )
+
+
+    # ======================================================
+    # STRUCTURE
+    # ======================================================
+
+    col1, col2 = st.columns(
+        2
+    )
 
     with col1:
 
-        st.subheader("2D Structure")
+        st.subheader(
+            "2D Structure"
+        )
 
-        img = generate_2d_image(smiles)
+        img = generate_2d_image(
+            smiles
+        )
 
-        st.image(img)
+        if img is not None:
+
+            st.image(
+                img
+            )
+
 
     with col2:
 
-        st.subheader("Interactive 3D Structure")
-
-        html = generate_3d_html(smiles)
-
-        components.html(
-            html,
-            height=500,
-            scrolling=False
+        st.subheader(
+            "Interactive 3D Structure"
         )
 
+        html = generate_3d_html(
+            smiles
+        )
+
+        if html is not None:
+
+            components.html(
+                html,
+                height=500,
+                scrolling=False
+            )
+
+        else:
+
+            st.warning(
+                "3D structure could not be generated."
+            )
+
+
+    # ======================================================
+    # RANDOM FOREST
+    # ======================================================
+
     st.divider()
 
-    st.header("Random Forest Prediction")
-
-    rf_probability = predict_random_forest(smiles)
-
-    st.metric(
-        "Prediction",
-        prediction_label(rf_probability)
+    st.header(
+        "Random Forest Prediction"
     )
 
-    st.metric(
-        "Confidence",
-        f"{confidence(rf_probability)} %"
+    rf_probability = predict_random_forest(
+        smiles
     )
 
-    st.progress(float(rf_probability))
+    if rf_probability is not None:
+
+        st.metric(
+            "Prediction",
+            prediction_label(
+                rf_probability
+            )
+        )
+
+        st.metric(
+            "Probability",
+            f"{rf_probability:.4f}"
+        )
+
+        st.metric(
+            "Confidence",
+            f"{confidence(rf_probability)} %"
+        )
+
+        st.progress(
+            float(
+                rf_probability
+            )
+        )
+
+    else:
+
+        st.warning(
+            "200-tree Random Forest model not loaded."
+        )
+
+
+    # ======================================================
+    # EXISTING GNNs
+    # ======================================================
 
     st.divider()
 
-    st.header("Graph Neural Network Predictions")
+    st.header(
+        "Existing GNN Predictions"
+    )
 
-    gnn_results = predict_all_models(smiles)
+    existing_results = predict_existing_models(
+        smiles
+    )
 
-    if len(gnn_results) == 0:
+    if len(existing_results) == 0:
 
-        st.warning("No GNN models loaded.")
+        st.warning(
+            "No existing GNN models loaded."
+        )
 
     else:
 
         table = []
 
-        for model_name, probability in gnn_results.items():
+        for (
+            model_name,
+            probability
+        ) in existing_results.items():
 
             table.append({
 
                 "Model": model_name,
 
-                "Prediction": prediction_label(probability),
+                "Prediction": prediction_label(
+                    probability
+                ),
 
-                "Probability": round(probability,4),
+                "Probability": round(
+                    probability,
+                    4
+                ),
 
-                "Confidence (%)": confidence(probability)
+                "Confidence (%)": confidence(
+                    probability
+                )
 
             })
 
         st.dataframe(
-            pd.DataFrame(table),
+            pd.DataFrame(
+                table
+            ),
             use_container_width=True
         )
 
+
+    # ======================================================
+    # V3 GNNs
+    # ======================================================
+    #
+    # IMPORTANT:
+    # All V3 graph construction and inference now comes
+    # from predict.py.
+    #
+    # Streamlit does NOT recreate the V3 graph.
+    #
+    # ======================================================
+
     st.divider()
 
-    st.header("Molecular Properties")
+    st.header(
+        "V3 GNN Predictions"
+    )
 
-    properties = molecular_information(mol)
+    st.caption(
+        "V3 uses the validated 10-node-feature / "
+        "9-edge-feature molecular representation."
+    )
+
+    # ------------------------------------------------------
+    # Show artifact availability
+    # ------------------------------------------------------
+
+    unavailable = [
+        name
+        for name, available
+        in v3_status.items()
+        if not available
+    ]
+
+    if len(unavailable) > 0:
+
+        st.warning(
+            "Unavailable V3 models: "
+            + ", ".join(
+                unavailable
+            )
+        )
+
+    # ------------------------------------------------------
+    # Run V3 models
+    # ------------------------------------------------------
+
+    try:
+
+        v3_results = predict_all_v3(
+            smiles
+        )
+
+    except Exception as e:
+
+        v3_results = {}
+
+        st.error(
+            f"V3 prediction failed: {e}"
+        )
+
+
+    # ------------------------------------------------------
+    # Display V3 results
+    # ------------------------------------------------------
+
+    valid_v3_results = {}
+
+    for model_name, result in v3_results.items():
+
+        if (
+            isinstance(result, dict)
+            and "error" not in result
+        ):
+
+            valid_v3_results[
+                model_name
+            ] = result
+
+
+    if len(valid_v3_results) == 0:
+
+        st.warning(
+            "No V3 GNN predictions available."
+        )
+
+    else:
+
+        table = []
+
+        for (
+            model_name,
+            result
+        ) in valid_v3_results.items():
+
+            probability = result[
+                "probability"
+            ]
+
+            prediction = result[
+                "prediction"
+            ]
+
+            table.append({
+
+                "Model": model_name,
+
+                "Prediction": v3_toxicity_label(
+                    prediction
+                ),
+
+                "Probability": probability,
+
+                "Threshold": V3_THRESHOLD,
+
+                "Confidence (%)": v3_confidence(
+                    probability
+                )
+
+            })
+
+        st.dataframe(
+            pd.DataFrame(
+                table
+            ),
+            use_container_width=True
+        )
+
+
+        # --------------------------------------------------
+        # Individual V3 model cards
+        # --------------------------------------------------
+
+        st.subheader(
+            "V3 Model Details"
+        )
+
+        columns = st.columns(
+            len(valid_v3_results)
+        )
+
+        for column, (
+            model_name,
+            result
+        ) in zip(
+            columns,
+            valid_v3_results.items()
+        ):
+
+            probability = result[
+                "probability"
+            ]
+
+            prediction = result[
+                "prediction"
+            ]
+
+            with column:
+
+                st.markdown(
+                    f"### {model_name}"
+                )
+
+                st.metric(
+                    "Prediction",
+                    v3_toxicity_label(
+                        prediction
+                    )
+                )
+
+                st.metric(
+                    "Probability",
+                    f"{probability:.4f}"
+                )
+
+                st.metric(
+                    "Confidence",
+                    f"{v3_confidence(probability)} %"
+                )
+
+                st.progress(
+                    float(
+                        probability
+                    )
+                )
+
+                st.caption(
+                    f"Decision threshold: "
+                    f"{V3_THRESHOLD}"
+                )
+
+
+    # ======================================================
+    # MOLECULAR PROPERTIES
+    # ======================================================
+
+    st.divider()
+
+    st.header(
+        "Molecular Properties"
+    )
+
+    properties = molecular_information(
+        mol
+    )
 
     st.dataframe(
 
         pd.DataFrame(
-
             properties.items(),
-
             columns=[
                 "Property",
                 "Value"
             ]
-
         ),
 
         use_container_width=True
-
     )
+
+
+    # ======================================================
+    # FOOTER
+    # ======================================================
 
     st.divider()
 
     st.info(
-        "Version 3 • Random Forest + GCN + GIN + GraphSAGE + GAT"
+        "Version 3 • Random Forest (200 trees) + "
+        "Existing GCN + Existing GIN + Existing GraphSAGE + "
+        "Existing GAT + V3 GINE + V3 GAT + V3 GraphSAGE"
     )
