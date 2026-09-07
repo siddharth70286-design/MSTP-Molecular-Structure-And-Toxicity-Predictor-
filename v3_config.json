@@ -1,0 +1,14 @@
+{
+    "model_name": "V3_Categorical_BondAwareGIN",
+    "node_feature_dim": 10,
+    "edge_feature_dim": 9,
+    "hidden_dim": 64,
+    "num_gine_layers": 2,
+    "class_weight_positive": 22.51851851851852,
+    "decision_threshold": 0.94,
+    "task": "NR-AR classification",
+    "dataset_type": "Master Dataset",
+    "stereochemistry": true,
+    "batch_size": 64,
+    "random_state": 42
+}
