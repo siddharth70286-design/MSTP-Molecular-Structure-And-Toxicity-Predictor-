@@ -1,0 +1,60 @@
+
+{
+  "project": "MSTP V3 NR-AR",
+  "dataset": {
+    "filename": "v3_nr_ar_graph_dataset.pt",
+    "total_graphs": 7258,
+    "positive_samples": 308,
+    "negative_samples": 6950,
+    "node_features": 10,
+    "edge_features": 9
+  },
+  "cross_validation": {
+    "n_splits": 5,
+    "shuffle": true,
+    "random_state": 42,
+    "validation_fraction": 0.1
+  },
+  "training": {
+    "epochs": 100,
+    "patience": 15,
+    "train_batch_size": 64,
+    "evaluation_batch_size": 128,
+    "learning_rate": 0.001,
+    "weight_decay": 0.00001,
+    "optimizer": "Adam",
+    "loss": "WeightedBCEWithLogitsLoss",
+    "early_stopping_metric": "validation_PR_AUC"
+  },
+  "models": {
+    "GraphSAGE": {
+      "hidden_channels": 64,
+      "num_layers": 2,
+      "uses_edge_features": false,
+      "fold_seed_base": 42
+    },
+    "GINE": {
+      "hidden_channels": 64,
+      "num_layers": 2,
+      "edge_dim": 9,
+      "uses_edge_features": true,
+      "fold_seed_base": 42
+    },
+    "GAT": {
+      "hidden_channels": 64,
+      "first_layer_heads": 4,
+      "second_layer_heads": 1,
+      "uses_edge_features": false,
+      "fold_seed_base": 42
+    }
+  },
+  "threshold_selection": {
+    "method": "maximum_validation_F1",
+    "GraphSAGE_GAT_min": 0.05,
+    "GraphSAGE_GAT_max": 0.95,
+    "GINE_min": 0.05,
+    "GINE_max": 0.99,
+    "step": 0.01
+  },
+  "random_seed": 42
+}
