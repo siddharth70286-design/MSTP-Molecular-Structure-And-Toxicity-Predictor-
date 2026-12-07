@@ -151,12 +151,7 @@ def create_model(model_name):
 
 def get_fold_seed(model_name, fold_number):
 
-    # GraphSAGE recorded seeds: 43, 44, 45, 46, 47.
-    if model_name == "GraphSAGE":
-        return 42 + fold_number
-
-    # GINE and GAT recorded seeds: 42, 43, 44, 45, 46.
-    return 41 + fold_number
+    return 42 + fold_number
 
 
 # ------------------------------------------------------------
